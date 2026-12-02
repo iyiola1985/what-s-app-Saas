@@ -1,0 +1,21 @@
+{
+  "name": "@chatflow/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@chatflow/database": "0.1.0",
+    "bullmq": "5.66.4",
+    "dotenv": "17.2.3",
+    "ioredis": "5.8.2"
+  },
+  "devDependencies": {
+    "tsx": "4.21.0",
+    "typescript": "5.9.3"
+  }
+}

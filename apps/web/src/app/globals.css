@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-outfit), "Avenir Next", "Segoe UI", sans-serif;
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  --color-forest-950: #10241c;
+  --color-forest-900: #16382c;
+  --color-forest-800: #1c4c3a;
+  --color-forest-700: #246048;
+  --color-forest-600: #2f7a5c;
+  --color-forest-200: #d7ebe3;
+  --color-forest-100: #eaf5f0;
+  --color-forest-50: #f5faf7;
+  --color-ink: #221f1b;
+  --color-ink-soft: #645e56;
+  --color-paper: #f3f0e8;
+  --color-paper-2: #e7e1d6;
+  --color-card: #fffdf8;
+  --color-line: #e0d9cc;
+  --color-danger: #8d2e2e;
+  --color-warning: #8a5a12;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+body {
+  min-height: 100vh;
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: #d7ebe3;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-forest-600);
+  outline-offset: 2px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}

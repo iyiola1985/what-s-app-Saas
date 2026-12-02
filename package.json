@@ -1,0 +1,28 @@
+{
+  "name": "chatflow",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Chatflow multi-tenant WhatsApp Business messaging platform",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @chatflow/web",
+    "dev:worker": "npm run dev -w @chatflow/worker",
+    "build": "npm run generate -w @chatflow/database && npm run build -w @chatflow/web",
+    "lint": "npm run lint -w @chatflow/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @chatflow/web",
+    "db:generate": "npm run generate -w @chatflow/database",
+    "db:migrate": "npm run migrate -w @chatflow/database",
+    "db:seed": "npm run seed -w @chatflow/database",
+    "db:validate": "npm run validate -w @chatflow/database",
+    "admin:promote": "npm run promote -w @chatflow/database",
+    "postinstall": "npm run generate -w @chatflow/database"
+  }
+}
