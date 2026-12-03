@@ -59,7 +59,10 @@ export async function registerAction(_prev: ActionState = idleState, formData: F
     const { data, error } = await supabase.auth.signUp({
       email: parsed.data.email,
       password: parsed.data.password,
-      options: { data: { full_name: parsed.data.fullName } },
+      options: {
+        data: { full_name: parsed.data.fullName },
+        emailRedirectTo: appUrl(),
+      },
     });
     if (error || !data.user) {
       return errorState(error?.message ?? "Registration failed.");
@@ -87,7 +90,7 @@ export async function forgotPasswordAction(_prev: ActionState = idleState, formD
     }
     const supabase = await createClient();
     const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-      redirectTo: `${appUrl()}/reset-password`,
+      redirectTo: appUrl(),
     });
     if (error) {
       return errorState(error.message);

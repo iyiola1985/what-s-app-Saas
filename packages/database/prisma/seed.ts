@@ -1,8 +1,8 @@
 import { PLANS } from "@chatflow/shared";
-import { getPrisma, disconnectPrisma } from "../src/client";
+import { getAdminPrisma, disconnectPrisma } from "../src/client";
 
 async function main(): Promise<void> {
-  const prisma = getPrisma();
+  const prisma = getAdminPrisma();
   for (const plan of PLANS) {
     await prisma.plan.upsert({
       where: { code: plan.code },

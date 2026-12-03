@@ -1,14 +1,16 @@
 import "server-only";
-import { getPrisma } from "@chatflow/database";
+import { enterTenant, getPrisma } from "@chatflow/database";
 import { roleHasPermission, type Permission } from "@chatflow/shared";
 import { cookies } from "next/headers";
 import { AppError } from "@/lib/action";
 import { requireSession } from "@/modules/auth/session";
+import { selectActiveMembership } from "@/modules/organizations/selection";
 
 export const ORG_COOKIE = "chatflow_org";
 
 export async function requireOrgContext() {
   const session = await requireSession();
+  enterTenant({ userId: session.profile.id, organizationId: null });
   const memberships = await getPrisma().organizationMember.findMany({
     where: { userId: session.profile.id, organization: { deletedAt: null } },
     include: { organization: true },
@@ -16,7 +18,10 @@ export async function requireOrgContext() {
   });
   const cookieStore = await cookies();
   const requested = cookieStore.get(ORG_COOKIE)?.value;
-  const active = memberships.find((member) => member.organizationId === requested) ?? memberships[0] ?? null;
+  const active = selectActiveMembership(memberships, requested);
+  if (active) {
+    enterTenant({ userId: session.profile.id, organizationId: active.organizationId });
+  }
   return { ...session, memberships, active };
 }
 

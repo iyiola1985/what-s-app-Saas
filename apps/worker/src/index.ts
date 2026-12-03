@@ -2,7 +2,7 @@ import { config as loadEnv } from "dotenv";
 import { resolve } from "node:path";
 import { Worker, type Job } from "bullmq";
 import IORedis from "ioredis";
-import { getPrisma } from "@chatflow/database";
+import { enterTenant, getAdminPrisma, getPrisma } from "@chatflow/database";
 
 loadEnv({ path: resolve(process.cwd(), ".env") });
 loadEnv({ path: resolve(process.cwd(), "../../.env") });
@@ -21,15 +21,28 @@ const STAGE_ONE_MESSAGE =
 
 async function markUnimplemented(job: Job, queueName: string): Promise<void> {
   const messageJobId = typeof job.data?.messageJobId === "string" ? job.data.messageJobId : null;
-  if (messageJobId && process.env.DATABASE_URL) {
-    await getPrisma().messageJob.update({
-      where: { id: messageJobId },
-      data: {
-        status: "FAILED",
-        attempts: { increment: 1 },
-        lastError: `${queueName}: ${STAGE_ONE_MESSAGE}`,
-      },
-    });
+  if (messageJobId && process.env.DATABASE_URL && process.env.DATABASE_APP_URL) {
+    const jobRow = await getAdminPrisma().messageJob.findUnique({ where: { id: messageJobId } });
+    if (jobRow) {
+      enterTenant({ userId: "", organizationId: jobRow.organizationId });
+      await getPrisma().messageJob.updateMany({
+        where: { id: jobRow.id, organizationId: jobRow.organizationId },
+        data: {
+          status: "FAILED",
+          attempts: { increment: 1 },
+          lastError: `${queueName}: ${STAGE_ONE_MESSAGE}`,
+        },
+      });
+      await getAdminPrisma().auditLog.create({
+        data: {
+          organizationId: jobRow.organizationId,
+          action: "worker.job_failed",
+          entityType: "message_job",
+          entityId: jobRow.id,
+          metadata: { queue: queueName },
+        },
+      });
+    }
   }
   throw new Error(`${queueName}: ${STAGE_ONE_MESSAGE}`);
 }

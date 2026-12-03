@@ -130,3 +130,63 @@ export async function addCampaignRecipient(organizationId: string, userId: strin
     metadata: { contactId, optInStatus: contact.optInStatus },
   });
 }
+
+export async function updateCampaign(organizationId: string, userId: string, id: string, formData: FormData) {
+  const parsed = campaignInputSchema.safeParse({
+    name: formData.get("name"),
+    body: String(formData.get("body") ?? ""),
+    scheduledAt: String(formData.get("scheduledAt") ?? "") || undefined,
+  });
+  if (!parsed.success) {
+    throw new AppError("VALIDATION", "Give the campaign a name.");
+  }
+  const campaign = await getCampaign(organizationId, id);
+  if (!campaign) {
+    throw new AppError("NOT_FOUND", "Campaign not found.");
+  }
+  if (campaign.status !== "DRAFT") {
+    throw new AppError("STATUS", "Only a draft can be edited.");
+  }
+  let scheduledAt: Date | null = null;
+  if (parsed.data.scheduledAt) {
+    scheduledAt = new Date(parsed.data.scheduledAt);
+    if (Number.isNaN(scheduledAt.getTime())) {
+      throw new AppError("SCHEDULE", "The schedule is not a valid date.");
+    }
+  }
+  const result = await getPrisma().campaign.updateMany({
+    where: { id, organizationId, deletedAt: null, status: "DRAFT" },
+    data: {
+      name: parsed.data.name,
+      body: parsed.data.body,
+      scheduledAt,
+    },
+  });
+  if (result.count !== 1) {
+    throw new AppError("NOT_FOUND", "Campaign not found.");
+  }
+  await recordAudit({
+    organizationId,
+    actorId: userId,
+    action: "campaign.updated",
+    entityType: "campaign",
+    entityId: id,
+  });
+}
+
+export async function deleteDraftCampaign(organizationId: string, userId: string, id: string) {
+  const result = await getPrisma().campaign.updateMany({
+    where: { id, organizationId, deletedAt: null, status: "DRAFT" },
+    data: { deletedAt: new Date() },
+  });
+  if (result.count !== 1) {
+    throw new AppError("STATUS", "Only a draft in this organisation can be deleted.");
+  }
+  await recordAudit({
+    organizationId,
+    actorId: userId,
+    action: "campaign.deleted",
+    entityType: "campaign",
+    entityId: id,
+  });
+}

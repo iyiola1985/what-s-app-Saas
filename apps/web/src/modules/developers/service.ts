@@ -1,5 +1,5 @@
 import "server-only";
-import { generateApiKey, generateWebhookSecret, getPrisma, hashSecret } from "@chatflow/database";
+import { apiKeyByHash, enterTenant, generateApiKey, generateWebhookSecret, getPrisma, hashSecret } from "@chatflow/database";
 import { createApiKeySchema, webhookEndpointSchema, type ApiKeyScope } from "@chatflow/shared";
 import { AppError } from "@/lib/action";
 import { recordAudit } from "@/modules/audit/service";
@@ -138,17 +138,18 @@ export async function authenticateApiKey(request: Request, scope: ApiKeyScope) {
   if (!token.startsWith("cf_live_")) {
     return null;
   }
-  const key = await getPrisma().apiKey.findUnique({ where: { keyHash: hashSecret(token) } });
-  if (!key || key.revokedAt || !key.scopes.includes(scope)) {
+  const key = await apiKeyByHash(hashSecret(token));
+  if (!key || key.revoked_at || !key.scopes.includes(scope)) {
     return null;
   }
+  enterTenant({ userId: key.created_by_id, organizationId: key.organization_id });
   const organization = await getPrisma().organization.findFirst({
-    where: { id: key.organizationId, deletedAt: null },
+    where: { id: key.organization_id, deletedAt: null },
   });
   if (!organization) {
     return null;
   }
   await getPrisma().apiKey.update({ where: { id: key.id }, data: { lastUsedAt: new Date() } });
-  await incrementUsage(key.organizationId, "api_requests");
-  return { organizationId: key.organizationId, scopes: key.scopes, actorId: key.createdById };
+  await incrementUsage(key.organization_id, "api_requests");
+  return { organizationId: key.organization_id, scopes: key.scopes, actorId: key.created_by_id };
 }

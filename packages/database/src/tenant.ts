@@ -1,5 +1,7 @@
-import type { Prisma, PrismaClient } from "./generated/prisma/client";
+import type { Prisma } from "./generated/prisma/client";
 import { getPrisma } from "./client";
+import { runBound } from "./context";
+import { bindTenant } from "./rls";
 
 export type TenantTransaction = Prisma.TransactionClient;
 
@@ -9,11 +11,12 @@ export async function withTenant<T>(
   run: (tx: TenantTransaction) => Promise<T>,
 ): Promise<T> {
   const prisma = getPrisma();
-  return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.current_org_id', ${organizationId}, true)`;
-    await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
-    return run(tx);
-  });
+  return runBound(() =>
+    prisma.$transaction(async (tx) => {
+      await bindTenant(tx, organizationId, userId);
+      return run(tx as TenantTransaction);
+    }),
+  );
 }
 
-export type { PrismaClient };
+export { bindTenant };

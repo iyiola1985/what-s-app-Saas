@@ -1,5 +1,5 @@
 import "server-only";
-import { generateInvitationToken, getPrisma, hashSecret } from "@chatflow/database";
+import { enterTenant, generateInvitationToken, getPrisma, hashSecret, invitationByTokenHash, profileIdForEmail, slugIsTaken } from "@chatflow/database";
 import { createOrganizationSchema, evaluateLimit, invitationSchema, isPlanCode } from "@chatflow/shared";
 import { AppError } from "@/lib/action";
 import { appUrl } from "@/lib/env";
@@ -16,16 +16,18 @@ export async function createOrganization(input: OrganizationInput, userId: strin
   if (!free) {
     throw new AppError("PLAN_MISSING", "The Free plan is not available. Seed the database and try again.");
   }
-  const slugTaken = await prisma.organization.findUnique({ where: { slug: input.slug } });
-  if (slugTaken) {
+  if (await slugIsTaken(input.slug)) {
     throw new AppError("SLUG_TAKEN", "That organisation slug is already in use.");
   }
   const start = new Date();
   const end = new Date(start);
   end.setUTCMonth(end.getUTCMonth() + 1);
+  const id = crypto.randomUUID();
+  enterTenant({ userId, organizationId: id });
 
   const organization = await prisma.organization.create({
     data: {
+      id,
       name: input.name,
       slug: input.slug,
       country: input.country,
@@ -59,11 +61,8 @@ export async function updateOrganization(organizationId: string, userId: string,
   if (!existing) {
     throw new AppError("NOT_FOUND", "Organisation not found.");
   }
-  if (existing.slug !== input.slug) {
-    const slugTaken = await prisma.organization.findUnique({ where: { slug: input.slug } });
-    if (slugTaken) {
-      throw new AppError("SLUG_TAKEN", "That organisation slug is already in use.");
-    }
+  if (existing.slug !== input.slug && (await slugIsTaken(input.slug))) {
+    throw new AppError("SLUG_TAKEN", "That organisation slug is already in use.");
   }
   const organization = await prisma.organization.update({
     where: { id: organizationId },
@@ -101,10 +100,10 @@ export async function inviteMember(input: {
     throw new AppError("LIMIT", `The ${planCode} plan allows ${limit.limit} members, including pending invitations.`);
   }
   const email = parsed.email.toLowerCase();
-  const existingUser = await prisma.userProfile.findUnique({ where: { email } });
-  if (existingUser) {
+  const existingUserId = await profileIdForEmail(email);
+  if (existingUserId) {
     const already = await prisma.organizationMember.findUnique({
-      where: { organizationId_userId: { organizationId: input.organizationId, userId: existingUser.id } },
+      where: { organizationId_userId: { organizationId: input.organizationId, userId: existingUserId } },
     });
     if (already) {
       throw new AppError("ALREADY_MEMBER", "That person is already in the organisation.");
@@ -136,20 +135,21 @@ export async function inviteMember(input: {
 }
 
 export async function acceptInvitation(rawToken: string, userId: string, email: string) {
-  const prisma = getPrisma();
-  const invitation = await prisma.invitation.findUnique({ where: { tokenHash: hashSecret(rawToken) } });
-  if (!invitation || invitation.status !== "PENDING" || invitation.expiresAt < new Date()) {
+  const invitation = await invitationByTokenHash(hashSecret(rawToken));
+  if (!invitation || invitation.status !== "PENDING" || invitation.expires_at < new Date()) {
     throw new AppError("INVITE_INVALID", "This invitation is no longer valid.");
   }
   if (invitation.email.toLowerCase() !== email.toLowerCase()) {
     throw new AppError("INVITE_EMAIL", "Sign in with the email address that received the invitation.");
   }
+  enterTenant({ userId, organizationId: invitation.organization_id });
+  const prisma = getPrisma();
   const existing = await prisma.organizationMember.findUnique({
-    where: { organizationId_userId: { organizationId: invitation.organizationId, userId } },
+    where: { organizationId_userId: { organizationId: invitation.organization_id, userId } },
   });
   if (!existing) {
     await prisma.organizationMember.create({
-      data: { organizationId: invitation.organizationId, userId, role: invitation.role },
+      data: { organizationId: invitation.organization_id, userId, role: invitation.role },
     });
   }
   await prisma.invitation.update({
@@ -157,11 +157,11 @@ export async function acceptInvitation(rawToken: string, userId: string, email: 
     data: { status: "ACCEPTED", acceptedById: userId },
   });
   await recordAudit({
-    organizationId: invitation.organizationId,
+    organizationId: invitation.organization_id,
     actorId: userId,
     action: "member.joined",
     entityType: "organization_member",
     entityId: userId,
   });
-  return invitation.organizationId;
+  return invitation.organization_id;
 }

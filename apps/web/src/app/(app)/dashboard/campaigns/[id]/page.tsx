@@ -1,11 +1,12 @@
 import { getPrisma } from "@chatflow/database";
 import { roleHasPermission } from "@chatflow/shared";
 import { BoundForm } from "@/components/forms/bound-form";
+import { AreaField, TextField } from "@/components/forms/fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { ErrorState } from "@/components/ui/error-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { contactLabel, formatDate } from "@/lib/utils";
-import { addRecipientAction, campaignStatusAction } from "@/modules/campaigns/actions";
+import { addRecipientAction, campaignStatusAction, deleteCampaignAction, updateCampaignAction } from "@/modules/campaigns/actions";
 import { getCampaign } from "@/modules/campaigns/service";
 import { requireOrgContext } from "@/modules/organizations/context";
 import type { Metadata } from "next";
@@ -36,7 +37,13 @@ export default async function CampaignDetailPage({
     take: 100,
   });
   const canWrite = roleHasPermission(context.active.role, "campaigns:write");
-  const sent = campaign.recipients.filter((recipient) => recipient.status === "SENT").length;
+  const counts = { PENDING: 0, SENT: 0, FAILED: 0, SKIPPED: 0 };
+  for (const recipient of campaign.recipients) {
+    counts[recipient.status] += 1;
+  }
+  const scheduledValue = campaign.scheduledAt
+    ? new Date(campaign.scheduledAt.getTime() - campaign.scheduledAt.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+    : "";
   return (
     <div className="space-y-8">
       <PageHeader
@@ -51,10 +58,30 @@ export default async function CampaignDetailPage({
       ) : null}
       <StatusBadge value={campaign.status} />
       <p className="text-sm text-ink-soft">Scheduled for {formatDate(campaign.scheduledAt)}. Created by {campaign.createdBy.fullName || campaign.createdBy.email}.</p>
-      <section className="rounded-3xl border border-dashed border-line bg-card p-5">
-        <h2 className="font-display text-2xl">Analytics placeholder</h2>
-        <p className="mt-2 text-sm text-ink-soft">Delivery analytics stay empty until sending exists. Recipient rows below are real. Sent count from this campaign: {sent}.</p>
+      <section className="rounded-3xl border border-line bg-card p-5">
+        <h2 className="font-display text-2xl">Recipient status</h2>
+        <p className="mt-2 text-sm text-ink-soft">These counts come from saved recipient rows. Nothing has been sent to WhatsApp.</p>
+        <dl className="mt-4 grid gap-3 sm:grid-cols-4 text-sm">
+          <div><dt className="text-ink-soft">Pending</dt><dd className="font-display text-3xl">{counts.PENDING}</dd></div>
+          <div><dt className="text-ink-soft">Sent</dt><dd className="font-display text-3xl">{counts.SENT}</dd></div>
+          <div><dt className="text-ink-soft">Failed</dt><dd className="font-display text-3xl">{counts.FAILED}</dd></div>
+          <div><dt className="text-ink-soft">Skipped</dt><dd className="font-display text-3xl">{counts.SKIPPED}</dd></div>
+        </dl>
       </section>
+      {canWrite && campaign.status === "DRAFT" ? (
+        <div className="space-y-4">
+          <BoundForm action={updateCampaignAction} submit="Save draft">
+            <input type="hidden" name="id" value={campaign.id} />
+            <TextField label="Name" name="name" required defaultValue={campaign.name} />
+            <AreaField label="Body" name="body" defaultValue={campaign.body ?? ""} />
+            <TextField label="Schedule" name="scheduledAt" type="datetime-local" defaultValue={scheduledValue} />
+          </BoundForm>
+          <form action={deleteCampaignAction}>
+            <input type="hidden" name="id" value={campaign.id} />
+            <button type="submit" className="rounded-full border border-danger/40 px-4 py-2 text-sm text-danger">Delete draft</button>
+          </form>
+        </div>
+      ) : null}
       {canWrite ? (
         <div className="flex flex-wrap gap-3">
           {["SCHEDULED", "DRAFT", "CANCELLED"].map((status) => (

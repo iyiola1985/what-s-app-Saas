@@ -1,5 +1,5 @@
 import "server-only";
-import { Prisma, decryptString, encryptString, getPrisma } from "@chatflow/database";
+import { Prisma, bindTenant, decryptString, encryptString, enterTenant, getPrisma, phoneRoute, runBound } from "@chatflow/database";
 import { normalizePhone } from "@chatflow/shared";
 import { AppError } from "@/lib/action";
 import { recordAudit } from "@/modules/audit/service";
@@ -10,7 +10,6 @@ import {
   metaDigits,
   nextStoredStatus,
   parseWebhookPayload,
-  redactSecrets,
   sendRateDecision,
   serverTestCredentials,
   verifyMetaSignature,
@@ -77,13 +76,19 @@ export async function connectCloudAccount(input: {
   if (!inspected.ok) {
     throw new AppError("META_REJECTED", inspected.message);
   }
-  const taken = await getPrisma().whatsAppPhoneNumber.findUnique({ where: { phoneNumberId: input.phoneNumberId } });
-  if (taken && taken.organizationId !== input.organizationId) {
+  const route = await phoneRoute(input.phoneNumberId);
+  if (route && route.organization_id !== input.organizationId) {
     throw new AppError("NUMBER_TAKEN", "That phone number is already linked to another organisation.");
   }
+  const taken = route
+    ? await getPrisma().whatsAppPhoneNumber.findFirst({
+        where: { id: route.phone_row_id, organizationId: input.organizationId },
+      })
+    : null;
   const encrypted = encryptString(input.accessToken, runtime.encryptionKey);
   const checkedAt = new Date();
-  const account = await getPrisma().$transaction(async (tx) => {
+  const account = await getPrisma().$transaction((tx) => runBound(async () => {
+    await bindTenant(tx, input.organizationId, input.userId);
     const oauth = await tx.oAuthConnection.upsert({
       where: {
         organizationId_provider_externalId: {
@@ -162,7 +167,7 @@ export async function connectCloudAccount(input: {
       });
     }
     return savedAccount;
-  });
+  }));
   await recordAudit({
     organizationId: input.organizationId,
     actorId: input.userId,
@@ -212,8 +217,9 @@ export async function recheckCloudAccount(organizationId: string, userId: string
     throw new AppError("META_REJECTED", inspected.message);
   }
   const checkedAt = new Date();
-  await getPrisma().$transaction([
-    getPrisma().whatsAppAccount.updateMany({
+  await getPrisma().$transaction((tx) => runBound(async () => {
+    await bindTenant(tx, organizationId, userId);
+    await tx.whatsAppAccount.updateMany({
       where: { id: account.id, organizationId },
       data: {
         status: "CONNECTED",
@@ -222,8 +228,8 @@ export async function recheckCloudAccount(organizationId: string, userId: string
         lastCheckedAt: checkedAt,
         metadata: { connectionMode: account.metadata && typeof account.metadata === "object" && "connectionMode" in account.metadata ? (account.metadata as { connectionMode: ConnectionMode }).connectionMode : "test", graphApiVersion: runtime.version },
       },
-    }),
-    getPrisma().whatsAppPhoneNumber.updateMany({
+    });
+    await tx.whatsAppPhoneNumber.updateMany({
       where: { id: phone.id, organizationId },
       data: {
         status: "CONNECTED",
@@ -231,8 +237,8 @@ export async function recheckCloudAccount(organizationId: string, userId: string
         verifiedName: inspected.phone.verifiedName,
         qualityRating: inspected.phone.qualityRating,
       },
-    }),
-  ]);
+    });
+  }));
   await recordAudit({
     organizationId,
     actorId: userId,
@@ -280,7 +286,8 @@ export async function sendCloudText(input: {
     throw new AppError("RATE_LIMIT", "This organisation has reached the test send limit of 10 messages per minute.");
   }
   const token = await tokenForAccount(input.organizationId, number.whatsAppAccount.oauthConnectionId);
-  const queued = await getPrisma().$transaction(async (tx) => {
+  const queued = await getPrisma().$transaction((tx) => runBound(async () => {
+    await bindTenant(tx, input.organizationId, input.userId);
     const contact = await tx.contact.upsert({
       where: { organizationId_phoneE164: { organizationId: input.organizationId, phoneE164: phone.e164 } },
       update: {},
@@ -326,7 +333,7 @@ export async function sendCloudText(input: {
         body,
       },
     });
-  });
+  }));
   const sent = await postTextMessage(runtime.client, token, number.phoneNumberId, metaDigits(phone.e164), body);
   if (!sent.ok) {
     await getPrisma().message.updateMany({
@@ -356,19 +363,20 @@ export async function sendCloudText(input: {
 
 async function claimAndApply(organizationId: string, event: WebhookEvent): Promise<"ok" | "duplicate" | "retry"> {
   try {
-    await getPrisma().$transaction(async (tx) => {
+    await getPrisma().$transaction((tx) => runBound(async () => {
+      await bindTenant(tx, organizationId, "");
       await tx.metaWebhookReceipt.create({
         data: { organizationId, dedupeKey: event.dedupeKey },
       });
       if (event.kind === "message") {
-        await storeInbound(tx, organizationId, event);
+        await storeInbound(tx as Prisma.TransactionClient, organizationId, event);
       } else {
-        const applied = await storeStatus(tx, organizationId, event);
+        const applied = await storeStatus(tx as Prisma.TransactionClient, organizationId, event);
         if (!applied) {
           throw new Error("RETRY_STATUS");
         }
       }
-    });
+    }));
     return "ok";
   } catch (error) {
     if (isUniqueConflict(error)) {
@@ -479,14 +487,13 @@ export async function receiveMetaWebhook(rawBody: string, signature: string | nu
   let retry = false;
   await applyWebhookEvents(events, {
     async claim(event) {
-      const number = await getPrisma().whatsAppPhoneNumber.findFirst({
-        where: { phoneNumberId: event.phoneNumberId, organizationId: { not: undefined } },
-      });
+      const number = await phoneRoute(event.phoneNumberId);
       if (!number) {
         console.info(JSON.stringify({ scope: "whatsapp.webhook", result: "unknown_number" }));
         return "duplicate";
       }
-      const result = await claimAndApply(number.organizationId, event);
+      enterTenant({ userId: "", organizationId: number.organization_id });
+      const result = await claimAndApply(number.organization_id, event);
       if (result === "retry") {
         retry = true;
         return "duplicate";

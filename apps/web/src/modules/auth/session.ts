@@ -1,5 +1,5 @@
 import "server-only";
-import { getPrisma } from "@chatflow/database";
+import { enterTenant, getPrisma } from "@chatflow/database";
 import { profileDraft } from "@chatflow/shared";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -22,11 +22,13 @@ export async function getAuthUser(): Promise<AuthUser | null> {
     return null;
   }
   const email = typeof claims.email === "string" ? claims.email : "";
+  enterTenant({ userId: id, organizationId: null });
   return { id, email };
 }
 
 export async function ensureProfile(input: { id: string; email: string; fullName?: string }) {
   const draft = profileDraft(input);
+  enterTenant({ userId: draft.id, organizationId: null });
   return getPrisma().userProfile.upsert({
     where: { id: draft.id },
     update: {
@@ -42,6 +44,7 @@ export async function requireSession() {
   if (!auth) {
     redirect("/login");
   }
+  enterTenant({ userId: auth.id, organizationId: null });
   let profile = await getPrisma().userProfile.findUnique({ where: { id: auth.id } });
   if (!profile) {
     profile = await ensureProfile(auth);

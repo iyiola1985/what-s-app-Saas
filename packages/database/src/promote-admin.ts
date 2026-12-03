@@ -1,4 +1,4 @@
-import { disconnectPrisma, getPrisma } from "./client";
+import { disconnectPrisma, getAdminPrisma } from "./client";
 
 const email = process.argv[2]?.trim().toLowerCase();
 
@@ -7,7 +7,7 @@ if (!email) {
   process.exit(1);
 }
 
-const prisma = getPrisma();
+const prisma = getAdminPrisma();
 const profile = await prisma.userProfile.findUnique({ where: { email } });
 
 if (!profile) {
@@ -19,6 +19,15 @@ if (!profile) {
 await prisma.userProfile.update({
   where: { id: profile.id },
   data: { platformRole: "PLATFORM_ADMIN" },
+});
+await prisma.auditLog.create({
+  data: {
+    actorId: profile.id,
+    action: "platform.admin_promoted",
+    entityType: "user_profile",
+    entityId: profile.id,
+    metadata: { email },
+  },
 });
 
 console.log(`Platform administrator access granted to ${email}.`);

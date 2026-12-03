@@ -1,5 +1,5 @@
 import "server-only";
-import { getPrisma, type Prisma } from "@chatflow/database";
+import { getAdminPrisma, getPrisma, type Prisma } from "@chatflow/database";
 import { PLANS, isPlanCode, type PlanCode } from "@chatflow/shared";
 
 type PlanWriter = {
@@ -8,7 +8,7 @@ type PlanWriter = {
   };
 };
 
-export async function ensurePlans(client: PlanWriter = getPrisma()): Promise<void> {
+export async function ensurePlans(client: PlanWriter = getAdminPrisma()): Promise<void> {
   for (const plan of PLANS) {
     await client.plan.upsert({
       where: { code: plan.code },

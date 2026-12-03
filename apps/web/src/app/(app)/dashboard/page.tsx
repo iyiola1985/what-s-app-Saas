@@ -1,6 +1,7 @@
 import { OrganizationForm } from "@/components/organizations/organization-form";
-import { RecentCampaigns, RecentConversations, SamplePreview, StatCard, UsageCard } from "@/components/dashboard/summary";
+import { RecentCampaigns, RecentConversations, StatCard, UsageCard } from "@/components/dashboard/summary";
 import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
 import { contactLabel } from "@/lib/utils";
 import { getDashboardSummary } from "@/modules/dashboard/queries";
 import { requireOrgContext } from "@/modules/organizations/context";
@@ -26,16 +27,21 @@ export default async function DashboardPage() {
         description={`${context.active.organization.country} · ${context.active.organization.timezone} · ${context.active.role}`}
       />
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Contacts" value={summary.contacts} hint="Not deleted" />
+        <StatCard label="Conversations" value={summary.conversationCount} hint="Stored threads" />
         <StatCard label="Messages" value={summary.total} hint="All stored messages" />
+        <StatCard label="WhatsApp accounts" value={summary.accounts} hint={`${summary.numbers} connected numbers`} />
+        <StatCard label="Campaigns" value={summary.campaignCount} hint={`${summary.activeCampaigns} scheduled or running`} />
         <StatCard label="Sent" value={summary.sent} hint="Outbound sent, delivered, or read" />
         <StatCard label="Delivered" value={summary.delivered} hint="Delivered or read" />
-        <StatCard label="Read" value={summary.read} hint="Marked read" />
         <StatCard label="Failed" value={summary.failed} hint="Provider or local failure" />
-        <StatCard label="Numbers" value={summary.numbers} hint="Connected WhatsApp numbers" />
-        <StatCard label="Contacts" value={summary.contacts} hint="Not deleted" />
-        <StatCard label="Campaigns" value={summary.activeCampaigns} hint="Scheduled or running" />
       </section>
-      {summary.hasRecords ? null : <SamplePreview />}
+      {summary.hasRecords ? null : (
+        <EmptyState
+          title="This workspace has no records yet"
+          description="The counts above are zero. Add a contact or save a campaign draft. Conversations and messages appear only after a WhatsApp account is connected."
+        />
+      )}
       <section className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
         <div className="rounded-3xl border border-line bg-card px-6 py-5">
           <h2 className="font-display text-2xl">Recent conversations</h2>

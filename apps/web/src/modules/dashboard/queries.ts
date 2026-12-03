@@ -8,7 +8,7 @@ const sent = ["SENT", "DELIVERED", "READ"] as const;
 export async function getDashboardSummary(organizationId: string) {
   const prisma = getPrisma();
   const { start, end } = currentUsageWindow();
-  const [total, sentCount, delivered, read, failed, numbers, contacts, activeCampaigns, conversations, campaigns, plan, monthlyMessages] =
+  const [total, sentCount, delivered, read, failed, numbers, accounts, contacts, conversationCount, campaignCount, activeCampaigns, conversations, campaigns, plan, monthlyMessages] =
     await Promise.all([
       prisma.message.count({ where: { organizationId } }),
       prisma.message.count({ where: { organizationId, direction: "OUTBOUND", status: { in: [...sent] } } }),
@@ -16,7 +16,10 @@ export async function getDashboardSummary(organizationId: string) {
       prisma.message.count({ where: { organizationId, status: "READ" } }),
       prisma.message.count({ where: { organizationId, status: "FAILED" } }),
       prisma.whatsAppPhoneNumber.count({ where: { organizationId, status: "CONNECTED" } }),
+      prisma.whatsAppAccount.count({ where: { organizationId, deletedAt: null, status: "CONNECTED" } }),
       prisma.contact.count({ where: { organizationId, deletedAt: null } }),
+      prisma.conversation.count({ where: { organizationId } }),
+      prisma.campaign.count({ where: { organizationId, deletedAt: null } }),
       prisma.campaign.count({ where: { organizationId, deletedAt: null, status: { in: ["SCHEDULED", "RUNNING"] } } }),
       prisma.conversation.findMany({
         where: { organizationId },
@@ -47,7 +50,10 @@ export async function getDashboardSummary(organizationId: string) {
     read,
     failed,
     numbers,
+    accounts,
     contacts,
+    conversationCount,
+    campaignCount,
     activeCampaigns,
     conversations,
     campaigns,
@@ -57,6 +63,6 @@ export async function getDashboardSummary(organizationId: string) {
     periodStart: start,
     periodEnd: end,
     subscription,
-    hasRecords: total + contacts + campaigns.length > 0,
+    hasRecords: total + contacts + conversationCount + campaignCount > 0,
   };
 }

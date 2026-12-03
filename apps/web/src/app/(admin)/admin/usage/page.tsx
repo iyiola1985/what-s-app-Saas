@@ -1,15 +1,11 @@
-import { getPrisma } from "@chatflow/database";
 import { PageHeader } from "@/components/layout/page-header";
+import { listUsage } from "@/modules/admin/queries";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Usage" };
 
 export default async function AdminUsagePage() {
-  const records = await getPrisma().usageRecord.findMany({
-    orderBy: { periodStart: "desc" },
-    take: 50,
-    include: { organization: { select: { name: true } } },
-  });
+  const records = await listUsage();
   return (
     <div className="space-y-6">
       <PageHeader title="Usage" description="These are application counters, such as API requests. They are not Meta delivery reports." />

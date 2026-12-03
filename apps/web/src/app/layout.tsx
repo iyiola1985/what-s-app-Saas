@@ -1,5 +1,7 @@
+import "@/lib/request-scope";
 import type { Metadata } from "next";
 import { Fraunces, Outfit } from "next/font/google";
+import { SessionFromUrl } from "@/components/auth/session-from-url";
 import { Toaster } from "@/components/ui/toaster";
 import "./globals.css";
 
@@ -16,6 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className={`${outfit.variable} ${fraunces.variable} antialiased`}>
         {children}
+        <SessionFromUrl />
         <Toaster />
       </body>
     </html>

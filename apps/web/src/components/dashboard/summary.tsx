@@ -13,32 +13,6 @@ export function StatCard({ label, value, hint }: { label: string; value: number;
   );
 }
 
-export function SamplePreview() {
-  const rows = [
-    ["Messages sent", "12,480"],
-    ["Delivered", "12,103"],
-    ["Read", "9,441"],
-    ["Failed", "86"],
-  ];
-  return (
-    <section className="rounded-3xl border border-dashed border-forest-700/40 bg-forest-50 px-6 py-6">
-      <p className="text-xs font-medium uppercase tracking-[0.18em] text-forest-800">Sample preview</p>
-      <h2 className="mt-2 font-display text-3xl text-forest-950">These figures are not live WhatsApp statistics.</h2>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-soft">
-        They show how the overview will read after the Cloud API sender is connected. The live cards above stay at zero until messages exist in this workspace.
-      </p>
-      <dl className="mt-6 grid gap-4 sm:grid-cols-4">
-        {rows.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-xs uppercase tracking-wide text-ink-soft">{label}</dt>
-            <dd className="font-display text-3xl text-forest-900">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
 export function RecentConversations({
   items,
 }: {

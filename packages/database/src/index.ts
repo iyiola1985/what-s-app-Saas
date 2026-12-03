@@ -1,4 +1,6 @@
-export { disconnectPrisma, getPrisma } from "./client";
+export { disconnectPrisma, getAdminPrisma, getPrisma } from "./client";
+export { bindRequestScope, enterTenant, currentTenant, runBound, type TenantBox, type TenantScope } from "./context";
+export { apiKeyByHash, invitationByTokenHash, phoneRoute, profileIdForEmail, slugIsTaken } from "./lookup";
 export {
   decryptString,
   encryptString,
@@ -9,5 +11,5 @@ export {
   secretsMatch,
   type EncryptedPayload,
 } from "./secrets";
-export { withTenant, type TenantTransaction } from "./tenant";
+export { bindTenant, withTenant, type TenantTransaction } from "./tenant";
 export * from "./generated/prisma/client";
